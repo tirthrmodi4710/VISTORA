@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+/* Colours taken from the VISTORA logo. */
+@theme inline {
+  --color-ink: #07040f;
+  --color-panel: #120b22;
+  --color-royal: #7a1df0;
+  --color-gold: #e3b260;
+  --color-gold-light: #ffe0a3;
+  --color-cream: #fbf5ea;
+  --font-sans: var(--font-montserrat);
+}
+
+html {
+  scroll-behavior: smooth;
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-ink);
+  color: var(--color-cream);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  * {
+    transition: none !important;
+  }
+}
+
+/* Sign in and sign up. */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(24px); }
+}
+@keyframes drift {
+  50% { transform: translate(40px, -30px) scale(1.15); }
+}
+.auth-rise { animation: rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.auth-glow { animation: drift 9s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-rise, .auth-glow { animation: none; }
+}
