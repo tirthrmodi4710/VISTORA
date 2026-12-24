@@ -226,7 +226,8 @@ export default function SeatExperience() {
         </div>
       </div>
 
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 py-3">
+      {/* The bottom space keeps buttons clear of the host's badge in the lower right corner. */}
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 pb-16 pt-3">
         <div className="text-sm" aria-live="polite">
           {view === "seat" && seat ? (
             <p>
