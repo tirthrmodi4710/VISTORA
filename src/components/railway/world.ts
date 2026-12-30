@@ -7,6 +7,7 @@
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { zoneAt, type Halt } from "./station";
 import { hash, point, type Track } from "./track";
 
@@ -17,6 +18,8 @@ const PICTURE = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g
 const VECTOR = "https://tiles.openfreemap.org/planet";
 
 const NEAR_Z = 14, FAR_Z = 11, HEIGHT_Z = 12;
+/** How many tiles are fetched and built at the same time. */
+const AT_ONCE = 4;
 
 /* ---------- where things are ---------- */
 
@@ -43,6 +46,14 @@ function image(url: string) {
 
 type Heights = Float32Array | null;
 
+/** A tree's head: a few overlapping clumps of leaves. */
+function crown() {
+  const clumps = [[0, 0, 0, 1.8], [1.1, -0.5, 0.4, 1.25], [-1, -0.3, -0.5, 1.35], [0.1, 1.2, -0.2, 1.15]].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 0).translate(x, y, z));
+  const made = mergeGeometries(clumps);
+  clumps.forEach((c) => c.dispose());
+  return made;
+}
+
 export class World {
   readonly group = new THREE.Group();
   /** Set once the ground round the train is in place. */
@@ -53,8 +64,9 @@ export class World {
   private tiles = new Map<string, THREE.Group | null>();
   private bases = new Map<number, number>();
   private vectorUrl: Promise<string | null>;
-  private building = false;
+  private building = new Set<string>();
   private closed = false;
+  private queue = Promise.resolve();
   private level = 0;
 
   constructor(private track: Track, lng0: number, lat0: number, private halts: Halt[] = []) {
@@ -84,6 +96,11 @@ export class World {
       this.asked.set(key, job);
     }
     return job;
+  }
+
+  /** Tiles are fetched together but put together one by one, with frames drawn in between. */
+  private turn() {
+    return (this.queue = this.queue.then(() => new Promise<void>((done) => setTimeout(done, 80))));
   }
 
   /** Height of the ground, or null if that part has not arrived. */
@@ -124,7 +141,7 @@ export class World {
 
   /** Call often with the train's place; loads what is near and drops what is left behind. */
   update(s: number) {
-    if (this.building || this.closed) return;
+    if (this.closed) return;
     const [x, z] = point(this.track, s);
     const [ax, az] = point(this.track, s + 1200);
     const wanted: { key: string; z: number; x: number; y: number; away: number }[] = [];
@@ -145,20 +162,24 @@ export class World {
       if (group) this.drop(group);
       this.tiles.delete(key);
     }
-    const next = wanted.filter((w) => !this.tiles.has(w.key)).sort((a, b) => a.away - b.away)[0];
-    if (!next) return;
-    this.building = true;
-    this.build(next.z, next.x, next.y, s)
-      .catch(() => null)
-      .then((group) => {
-        this.building = false;
-        if (this.closed) return group && this.drop(group);
-        this.tiles.set(next.key, group);
-        if (group) {
-          this.group.add(group);
-          if (next.z === NEAR_Z) this.ready = true;
-        }
-      });
+    // Ready once the ground under the train has arrived, or failed while other near ground did not.
+    const [lng, lat] = this.lngLat(x, z);
+    const under = `${NEAR_Z}/${Math.floor(tileX(lng, NEAR_Z))}/${Math.floor(tileY(lat, NEAR_Z))}`;
+    this.ready ||= this.tiles.has(under) && [...this.tiles].some(([key, group]) => group && key.startsWith(`${NEAR_Z}/`));
+
+    // Start the nearest missing tiles, a few at a time.
+    const missing = wanted.filter((w) => !this.tiles.has(w.key) && !this.building.has(w.key)).sort((a, b) => a.away - b.away);
+    for (const next of missing.slice(0, Math.max(AT_ONCE - this.building.size, 0))) {
+      this.building.add(next.key);
+      this.build(next.z, next.x, next.y, s)
+        .catch(() => null)
+        .then((group) => {
+          this.building.delete(next.key);
+          if (this.closed) return group && this.drop(group);
+          this.tiles.set(next.key, group);
+          if (group) this.group.add(group);
+        });
+    }
   }
 
   /** Put each tile where it belongs, seen from the train at (ox, oy, oz). */
@@ -207,6 +228,8 @@ export class World {
       url ? fetch(url.replace("{z}", String(zoom)).replace("{x}", String(tx)).replace("{y}", String(ty))).then((r) => (r.ok ? r.arrayBuffer() : null), () => null) : null,
       Promise.all(jobs),
     ]);
+    await this.turn();
+    if (this.closed) return null;
     const tile = buffer ? new VectorTile(new PbfReader(new Uint8Array(buffer))) : null;
 
     // The line near this tile, as points to measure from.
@@ -378,7 +401,7 @@ export class World {
       if (!isWater(x, z) && !zoneAt(this.halts, a)) trees.push([x, z, 0.25 + hash(n + 5) * 0.55]);
     }
     const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.34, 2.6, 5), new THREE.MeshLambertMaterial({ color: "#5a3d28" }), trees.length);
-    const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), trees.length);
+    const crowns = new THREE.InstancedMesh(crown(), new THREE.MeshLambertMaterial({ flatShading: true }), trees.length);
     const tint = new THREE.Color();
     trees.forEach(([x, z, k], i) => {
       const y = ground(x, z);

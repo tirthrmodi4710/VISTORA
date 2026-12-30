@@ -22,7 +22,7 @@ const BEHIND = 320, AHEAD = 900, SLEEPER = 1.3;
 /** Where the train is, in metres along the track. */
 export type Motion = { at: number; speed: number; roll: (seconds: number) => void };
 
-type Props = { track: Track; motion: RefObject<Motion>; look: (typeof LOOKS)[Sky]; view: View; type: string; halts: Halt[]; origin: number[]; turned: RefObject<Turned> };
+type Props = { track: Track; motion: RefObject<Motion>; look: (typeof LOOKS)[Sky]; view: View; type: string; halts: Halt[]; origin: number[]; turned: RefObject<Turned>; onPace: (framesPerSecond: number) => void };
 
 /** How far the rider has swung and zoomed the camera by hand. */
 export type Turned = { yaw: number; zoom: number };
@@ -65,7 +65,8 @@ const STRIPS = [
   { offset: 0, width: 0.05, height: 6.1, color: "#22212b" },
 ];
 
-export function RideScene({ track, motion, look, view, type, halts, origin, turned }: Props) {
+export function RideScene({ track, motion, look, view, type, halts, origin, turned, onPace }: Props) {
+  const pace = useRef({ frames: 0, seconds: 0 });
   const world = useMemo(() => new World(track, origin[0], origin[1], halts), [track, origin, halts]);
   useEffect(() => () => world.dispose(), [world]);
   // The made-up countryside, shown only until the real land has arrived.
@@ -105,6 +106,15 @@ export function RideScene({ track, motion, look, view, type, halts, origin, turn
   }).flat()), []);
 
   useFrame(({ camera, clock }, delta) => {
+    // Every few seconds, report how smoothly it is running.
+    const p = pace.current;
+    p.frames++;
+    p.seconds += delta;
+    if (p.seconds > 3) {
+      onPace(p.frames / p.seconds);
+      p.frames = p.seconds = 0;
+    }
+
     const m = motion.current;
     m.roll(Math.min(delta, 0.1));
     const s = m.at;
@@ -156,51 +166,53 @@ export function RideScene({ track, motion, look, view, type, halts, origin, turn
     }
     pole.instanceMatrix.needsUpdate = true;
 
-    const trunk = trunks.current!, crown = crowns.current!;
-    const firstTree = Math.floor((s - BEHIND) / 8);
-    for (let i = 0; i < trunk.count / 2; i++) {
-      for (let side = 0; side < 2; side++) {
-        const n = firstTree + i, k = n * 2 + side, j = i * 2 + side;
-        // The right side stays open near the line, so the side view can see the train.
-        const away = (side ? 38 : 11) + hash(k) ** 2 * 190;
-        const [x, z] = spot(n * 8 + hash(k + 7) * 8, side ? away : -away);
-        const size = hash(k + 3) > 0.2 && away > (zoneAt(halts, n * 8)?.clear ?? 0) ? 0.7 + hash(k + 5) : 0;
-        place(trunk, j, x, 1.3 * size, z, 0, size, size, size);
-        place(crown, j, x, 3.9 * size, z, hash(k) * 6, size * (1 + hash(k + 9) * 0.4), size, size);
-        crown.setColorAt(j, tint.setHSL(0.24 + hash(k + 11) * 0.08, 0.45, 0.24 + hash(k + 13) * 0.12));
+    if (!world.ready) {
+      const trunk = trunks.current!, crown = crowns.current!;
+      const firstTree = Math.floor((s - BEHIND) / 8);
+      for (let i = 0; i < trunk.count / 2; i++) {
+        for (let side = 0; side < 2; side++) {
+          const n = firstTree + i, k = n * 2 + side, j = i * 2 + side;
+          // The right side stays open near the line, so the side view can see the train.
+          const away = (side ? 38 : 11) + hash(k) ** 2 * 190;
+          const [x, z] = spot(n * 8 + hash(k + 7) * 8, side ? away : -away);
+          const size = hash(k + 3) > 0.2 && away > (zoneAt(halts, n * 8)?.clear ?? 0) ? 0.7 + hash(k + 5) : 0;
+          place(trunk, j, x, 1.3 * size, z, 0, size, size, size);
+          place(crown, j, x, 3.9 * size, z, hash(k) * 6, size * (1 + hash(k + 9) * 0.4), size, size);
+          crown.setColorAt(j, tint.setHSL(0.24 + hash(k + 11) * 0.08, 0.45, 0.24 + hash(k + 13) * 0.12));
+        }
       }
-    }
-    trunk.instanceMatrix.needsUpdate = crown.instanceMatrix.needsUpdate = true;
-    if (crown.instanceColor) crown.instanceColor.needsUpdate = true;
+      trunk.instanceMatrix.needsUpdate = crown.instanceMatrix.needsUpdate = true;
+      if (crown.instanceColor) crown.instanceColor.needsUpdate = true;
 
-    const house = houses.current!, roof = roofs.current!, pane = panes.current!;
-    const firstHouse = Math.floor((s - BEHIND) / 45);
-    const walls = ["#e8d8c0", "#c8dbe8", "#f0c4a8", "#d9d2e8"];
-    for (let i = 0; i < house.count; i++) {
-      const n = firstHouse + i;
-      const side = hash(n + 21) > 0.5 ? 1 : -1;
-      const [x, z, turn] = spot(n * 45 + hash(n) * 30, side * (24 + hash(n + 31) * 70));
-      const size = hash(n + 41) > 0.45 && !zoneAt(halts, n * 45) ? 1 : 0;
-      place(house, i, x, 1.7 * size, z, turn, size, size, size);
-      place(roof, i, x, 4.3 * size, z, turn + Math.PI / 4, size, size, size);
-      place(pane, i, x, 1.8 * size, z, turn, size, size, size);
-      house.setColorAt(i, tint.set(walls[Math.floor(hash(n + 51) * walls.length)]));
-    }
-    house.instanceMatrix.needsUpdate = roof.instanceMatrix.needsUpdate = pane.instanceMatrix.needsUpdate = true;
-    if (house.instanceColor) house.instanceColor.needsUpdate = true;
-
-    const field = fields.current!;
-    const firstField = Math.floor((s - BEHIND) / 70);
-    for (let i = 0; i < field.count / 2; i++) {
-      for (let side = 0; side < 2; side++) {
-        const n = firstField + i, k = n * 2 + side, j = i * 2 + side;
-        const [x, z, turn] = spot(n * 70, (side ? 1 : -1) * (45 + hash(k + 61) * 90));
-        place(field, j, x, 0.02 + hash(k) * 0.05, z, turn, 30 + hash(k + 71) * 50, 1, 45 + hash(k + 81) * 25);
-        field.setColorAt(j, tint.set(look.ground).offsetHSL((hash(k + 91) - 0.5) * 0.12, 0.05, (hash(k + 92) - 0.5) * 0.1));
+      const house = houses.current!, roof = roofs.current!, pane = panes.current!;
+      const firstHouse = Math.floor((s - BEHIND) / 45);
+      const walls = ["#e8d8c0", "#c8dbe8", "#f0c4a8", "#d9d2e8"];
+      for (let i = 0; i < house.count; i++) {
+        const n = firstHouse + i;
+        const side = hash(n + 21) > 0.5 ? 1 : -1;
+        const [x, z, turn] = spot(n * 45 + hash(n) * 30, side * (24 + hash(n + 31) * 70));
+        const size = hash(n + 41) > 0.45 && !zoneAt(halts, n * 45) ? 1 : 0;
+        place(house, i, x, 1.7 * size, z, turn, size, size, size);
+        place(roof, i, x, 4.3 * size, z, turn + Math.PI / 4, size, size, size);
+        place(pane, i, x, 1.8 * size, z, turn, size, size, size);
+        house.setColorAt(i, tint.set(walls[Math.floor(hash(n + 51) * walls.length)]));
       }
+      house.instanceMatrix.needsUpdate = roof.instanceMatrix.needsUpdate = pane.instanceMatrix.needsUpdate = true;
+      if (house.instanceColor) house.instanceColor.needsUpdate = true;
+
+      const field = fields.current!;
+      const firstField = Math.floor((s - BEHIND) / 70);
+      for (let i = 0; i < field.count / 2; i++) {
+        for (let side = 0; side < 2; side++) {
+          const n = firstField + i, k = n * 2 + side, j = i * 2 + side;
+          const [x, z, turn] = spot(n * 70, (side ? 1 : -1) * (45 + hash(k + 61) * 90));
+          place(field, j, x, 0.02 + hash(k) * 0.05, z, turn, 30 + hash(k + 71) * 50, 1, 45 + hash(k + 81) * 25);
+          field.setColorAt(j, tint.set(look.ground).offsetHSL((hash(k + 91) - 0.5) * 0.12, 0.05, (hash(k + 92) - 0.5) * 0.1));
+        }
+      }
+      field.instanceMatrix.needsUpdate = true;
+      if (field.instanceColor) field.instanceColor.needsUpdate = true;
     }
-    field.instanceMatrix.needsUpdate = true;
-    if (field.instanceColor) field.instanceColor.needsUpdate = true;
 
     // Stations within sight are built as they come and dropped once passed.
     const holder = stations.current!;

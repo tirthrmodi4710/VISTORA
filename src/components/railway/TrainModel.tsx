@@ -1,6 +1,7 @@
 /* Our own models of the train types, built from shapes and painted on canvases. */
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 type Livery = { body: string; band: string; lower: string; line: string; roof: string };
 export type Consist = { kind: "set" | "loco"; livery: Livery; loco: Livery; pushPull?: boolean };
@@ -300,6 +301,44 @@ function Underframe({ length }: { length: number }) {
   );
 }
 
+/**
+ * A car is made of many small plain parts. Drawing them one at a time is slow,
+ * so they are baked into a single shape that keeps each part's colour.
+ */
+function useMerged(parts: unknown, spec: CarSpec) {
+  const ref = useRef<THREE.Group>(null);
+  useLayoutEffect(() => {
+    const car = ref.current!;
+    car.updateWorldMatrix(true, true);
+    const back = car.matrixWorld.clone().invert();
+    const hidden: THREE.Mesh[] = [], shapes: THREE.BufferGeometry[] = [];
+    car.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial)) return;
+      const { map, vertexColors, color } = o.material;
+      if (map || vertexColors) return;
+      const shape: THREE.BufferGeometry = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      shape.applyMatrix4(back.clone().multiply(o.matrixWorld));
+      for (const name of Object.keys(shape.attributes)) if (name !== "position" && name !== "normal") shape.deleteAttribute(name);
+      const count = shape.attributes.position.count;
+      shape.setAttribute("color", new THREE.BufferAttribute(new Float32Array(Array.from({ length: count }, () => color.toArray()).flat()), 3));
+      shape.clearGroups();
+      shapes.push(shape);
+      hidden.push(o);
+    });
+    const one = new THREE.Mesh(mergeGeometries(shapes), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.5 }));
+    shapes.forEach((s) => s.dispose());
+    hidden.forEach((m) => (m.visible = false));
+    car.add(one);
+    return () => {
+      car.remove(one);
+      one.geometry.dispose();
+      one.material.dispose();
+      hidden.forEach((m) => (m.visible = true));
+    };
+  }, [parts, spec]);
+  return ref;
+}
+
 /** A car faces -z. `lit` turns on the windows and, at the front, the lamps. */
 export function Car({ spec, parts, consist, lit, lead }: { spec: CarSpec; parts: ReturnType<typeof useTrainParts>; consist: Consist; lit: boolean; lead: boolean }) {
   const { part, length, reversed } = spec;
@@ -309,8 +348,9 @@ export function Car({ spec, parts, consist, lit, lead }: { spec: CarSpec; parts:
   const body = part === "cab" ? length - 7 : length;
   const shift = part === "cab" ? 3.5 : 0;
   const front = -length / 2;
+  const merged = useMerged(parts, spec);
   return (
-    <group rotation={[0, reversed ? Math.PI : 0, 0]}>
+    <group ref={merged} rotation={[0, reversed ? Math.PI : 0, 0]}>
       <mesh position={[0, 0.5, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[4.6, length + 2]} />
         <meshBasicMaterial map={contactShade()} transparent opacity={0.55} depthWrite={false} />

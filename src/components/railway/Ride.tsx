@@ -16,6 +16,8 @@ export default function Ride({ data, train, now, delay, onClose }: Props) {
   const [view, setView] = useState<View>("Chase");
   const turned = useRef<Turned>({ yaw: 0, zoom: 1 });
   const drag = useRef<number>(undefined);
+  // Picture sharpness, traded for smoothness on slower machines.
+  const [sharp, setSharp] = useState(1.5);
   // The mapped line, if Loko has it and it passes the train's stations; ours until then.
   const [mapped, setMapped] = useState<number[][]>();
   useEffect(() => {
@@ -86,7 +88,7 @@ export default function Ride({ data, train, now, delay, onClose }: Props) {
     <div role="dialog" aria-label={`3D ride on ${trainName(train[1])}`} className="absolute inset-0 z-20 bg-ink">
       <Canvas
         camera={{ fov: 55, near: 0.8, far: 9000 }}
-        dpr={[1, 1.75]}
+        dpr={Math.min(sharp, window.devicePixelRatio || 1)}
         gl={{ antialias: true }}
         className="cursor-grab touch-none active:cursor-grabbing"
         onPointerDown={(e) => {
@@ -102,7 +104,7 @@ export default function Ride({ data, train, now, delay, onClose }: Props) {
         onPointerCancel={() => (drag.current = undefined)}
         onWheel={(e) => (turned.current.zoom = Math.min(Math.max(turned.current.zoom * Math.exp(e.deltaY * 0.001), 0.4), 2.5))}
       >
-        <RideScene key={line.mapped ? "mapped" : "drawn"} origin={line.points[0]} track={track} motion={motion} look={LOOKS[sky]} view={view} type={train[2]} halts={halts} turned={turned} />
+        <RideScene key={line.mapped ? "mapped" : "drawn"} origin={line.points[0]} track={track} motion={motion} look={LOOKS[sky]} view={view} type={train[2]} halts={halts} turned={turned} onPace={(fps) => setSharp((now) => (fps < 40 ? Math.max(now - 0.25, 0.75) : fps > 56 ? Math.min(now + 0.25, 1.75) : now))} />
       </Canvas>
 
       <div className={`absolute left-3 top-3 flex items-center gap-3 py-2 pl-2 pr-5 md:left-4 md:top-4 ${glass}`}>
