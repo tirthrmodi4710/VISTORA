@@ -7,7 +7,7 @@ import { hash, heading, point, type Track } from "./track";
 import { World } from "./world";
 import { Car, carsOf, consistFor, useTrainParts } from "./TrainModel";
 
-export const VIEWS = ["Cinematic", "Chase", "Front", "Side", "Driver", "Window", "Orbit", "Aerial"] as const;
+export const VIEWS = ["Chase", "Front", "Side", "Driver", "Window", "Orbit", "Aerial"] as const;
 export type View = (typeof VIEWS)[number];
 
 export const LOOKS: Record<Sky, { top: string; horizon: string; ground: string; sun: string; sunlight: number; fill: number; orb: [number, number, number]; lit: boolean }> = {
@@ -35,8 +35,6 @@ void main() {
   gl_FragColor = vec4(mix(horizon, top, smoothstep(0.0, 0.45, h)), 1.0);
   #include <colorspace_fragment>
 }`;
-
-type Shot = Exclude<View, "Cinematic">;
 
 const UP = new THREE.Vector3(0, 1, 0);
 const dummy = new THREE.Object3D();
@@ -238,10 +236,9 @@ export function RideScene({ track, motion, look, view, type, halts, origin, turn
     });
 
     // Camera
-    const chosen: Shot = view === "Cinematic" ? (["Chase", "Front", "Side", "Aerial", "Window"] as const)[Math.floor(clock.elapsedTime / 11) % 5] : view;
     const stopped = Math.abs(m.speed) < 8 ? zoneAt(halts, s - 20) : undefined;
     const big = !!stopped && stopped.clear > 100;
-    const rig: Record<Shot, [number, number, number, number, number, number]> = {
+    const rig: Record<View, [number, number, number, number, number, number]> = {
       // camera: metres along, right, up; looking at: along, right, up
       Chase: [-95, 17, 21, -12, 0, 1],
       Front: [30, 13, 8, -26, 0, 2.2],
@@ -252,18 +249,18 @@ export function RideScene({ track, motion, look, view, type, halts, origin, turn
       Orbit: [-26, 46, 17, -44, 0, 2],
       Aerial: [-190, 40, 85, -20, 0, 0],
     };
-    const [ca, cr, cu, la, lr, lu] = rig[chosen];
+    const [ca, cr, cu, la, lr, lu] = rig[view];
     const [cx, cz] = spot(s + ca, cr);
     const [lx, lz] = spot(s + la, lr);
-    const fixed = chosen === "Driver" || chosen === "Window";
-    const ease = shown.current !== chosen || fixed ? 1 : 1 - Math.exp(-delta * 4);
-    shown.current = chosen;
+    const fixed = view === "Driver" || view === "Window";
+    const ease = shown.current !== view || fixed ? 1 : 1 - Math.exp(-delta * 4);
+    shown.current = view;
     eye.current.lerp(dummy.position.set(cx, cu + lift(s + ca), cz), ease);
     gaze.current.lerp(dummy.position.set(lx, lu + lift(s + la), lz), ease);
     camera.position.copy(eye.current);
     if (!fixed) {
       // Swung and zoomed by hand, round the spot being looked at.
-      const spin = turned.current.yaw + (chosen === "Orbit" ? clock.elapsedTime * 0.12 : 0);
+      const spin = turned.current.yaw + (view === "Orbit" ? clock.elapsedTime * 0.12 : 0);
       camera.position.sub(gaze.current).applyAxisAngle(UP, spin).multiplyScalar(turned.current.zoom).add(gaze.current);
       camera.position.y = Math.max(camera.position.y, gaze.current.y + 0.5);
     }

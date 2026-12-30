@@ -13,7 +13,7 @@ const TERMINI = ["CSMT", "MMCT", "BDTS", "LTT", "NDLS", "DLI", "NZM", "HWH", "SD
 type Props = { data: RailData; train: Train; now: number; delay: number | undefined; onClose: () => void };
 
 export default function Ride({ data, train, now, delay, onClose }: Props) {
-  const [view, setView] = useState<View>("Cinematic");
+  const [view, setView] = useState<View>("Chase");
   const turned = useRef<Turned>({ yaw: 0, zoom: 1 });
   const drag = useRef<number>(undefined);
   // The mapped line, if Loko has it and it passes the train's stations; ours until then.
