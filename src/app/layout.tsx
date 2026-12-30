@@ -6,7 +6,7 @@ const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"
 
 export const metadata: Metadata = {
   title: "VISTORA | Your World of Experiences",
-  description: "Demo movie ticket booking where you see the view from your seat",
+  description: "Demo booking for movies, where you see the view from your seat, and railway journeys",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

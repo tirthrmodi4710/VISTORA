@@ -43,3 +43,14 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .auth-rise, .auth-glow { animation: none; }
 }
+
+/* Home page doors and the railway page. */
+.gate-rise { animation: rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.gate-pulse { animation: pulse-soft 5s ease-in-out infinite; }
+@keyframes pulse-soft {
+  50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gate-rise, .gate-pulse { animation: none; }
+}

@@ -110,7 +110,7 @@ export function AuthForm({ mode, next }: { mode: "login" | "register"; next: str
             <Link href={other} className="font-semibold text-gold hover:underline">{signup ? "Sign in" : "Create account"}</Link>
           </p>
           <p className="text-center text-xs text-cream/40">
-            <Link href="/" className="hover:text-cream">← Back to movies</Link>
+            <Link href="/" className="hover:text-cream">← Back to home</Link>
           </p>
         </form>
       </section>

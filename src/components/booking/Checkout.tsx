@@ -20,7 +20,7 @@ export default function Checkout() {
     return (
       <div className="p-10 text-center">
         <p>This selection can no longer be booked. The show may have started.</p>
-        <Link href="/" className="mt-4 inline-block text-gold underline">Choose a movie</Link>
+        <Link href="/movies" className="mt-4 inline-block text-gold underline">Choose a movie</Link>
       </div>
     );
   }

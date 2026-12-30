@@ -8,12 +8,17 @@
     "start": "next start",
     "lint": "eslint",
     "db:setup": "node --env-file=.env.local scripts/setup-db.mjs",
-    "db:admin": "node --env-file=.env.local scripts/create-admin.mjs"
+    "db:admin": "node --env-file=.env.local scripts/create-admin.mjs",
+    "postinstall": "node scripts/copy-map-worker.mjs",
+    "rail:data": "node scripts/build-rail-data.mjs"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "maplibre-gl": "^6.23.1",
     "next": "16.5.3",
+    "pbf": "^5.2.1",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
